@@ -1,10 +1,11 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFrameworks>net6.0</TargetFrameworks>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="NLog" />
+    <PackageReference Include="Sentry" />
     <PackageReference Include="System.IO.Abstractions" />
     <PackageReference Include="Mono.Posix.NETStandard" />
     <PackageReference Include="System.Private.Uri" />

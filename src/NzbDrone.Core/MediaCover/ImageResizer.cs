@@ -1,8 +1,8 @@
+using System;
+using System.IO;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.EnvironmentInfo;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Jpeg;
-using SixLabors.ImageSharp.Processing;
+using SkiaSharp;
 
 namespace NzbDrone.Core.MediaCover
 {
@@ -21,12 +21,6 @@ namespace NzbDrone.Core.MediaCover
             _diskProvider = diskProvider;
 
             _enabled = true;
-
-            // Thumbnails don't need super high quality
-            SixLabors.ImageSharp.Configuration.Default.ImageFormatsManager.SetEncoder(JpegFormat.Instance, new JpegEncoder
-            {
-                Quality = 92
-            });
         }
 
         public void Resize(string source, string destination, int height)
@@ -38,9 +32,30 @@ namespace NzbDrone.Core.MediaCover
 
             try
             {
-                using var image = Image.Load(source);
-                image.Mutate(x => x.Resize(0, height));
-                image.Save(destination);
+                using var input = SKBitmap.Decode(source);
+                if (input == null)
+                {
+                    throw new InvalidOperationException($"Unable to decode image '{source}'.");
+                }
+
+                var width = Math.Max(1, (int)Math.Round((double)input.Width * height / input.Height));
+                var info = new SKImageInfo(width, height);
+                using var resized = input.Resize(info, new SKSamplingOptions(SKCubicResampler.Mitchell));
+                if (resized == null)
+                {
+                    throw new InvalidOperationException($"Unable to resize image '{source}'.");
+                }
+
+                using var image = SKImage.FromBitmap(resized);
+                var (format, quality) = GetFormatAndQuality(destination);
+                using var data = image.Encode(format, quality);
+                if (data == null)
+                {
+                    throw new InvalidOperationException($"Unable to encode image '{destination}'.");
+                }
+
+                using var stream = File.Create(destination);
+                data.SaveTo(stream);
             }
             catch
             {
@@ -51,6 +66,19 @@ namespace NzbDrone.Core.MediaCover
 
                 throw;
             }
+        }
+
+        private static (SKEncodedImageFormat Format, int Quality) GetFormatAndQuality(string destination)
+        {
+            // Thumbnails don't need super high quality
+            return Path.GetExtension(destination)?.ToLowerInvariant() switch
+            {
+                ".png" => (SKEncodedImageFormat.Png, 100),
+                ".webp" => (SKEncodedImageFormat.Webp, 92),
+                ".gif" => (SKEncodedImageFormat.Gif, 100),
+                ".bmp" => (SKEncodedImageFormat.Bmp, 100),
+                _ => (SKEncodedImageFormat.Jpeg, 92),
+            };
         }
     }
 }
